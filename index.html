@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>EMS Medication Vital Simulator</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #0f172a;
+    color: #e5e7eb;
+    margin: 0;
+    padding: 0;
+  }
+  .container {
+    max-width: 1000px;
+    margin: 30px auto;
+    background: #020617;
+    border-radius: 10px;
+    padding: 25px;
+    border: 1px solid #1f2937;
+  }
+  h1 {
+    text-align: center;
+    color: #38bdf8;
+  }
+  h2 {
+    margin-top: 25px;
+    color: #a5b4fc;
+  }
+  label {
+    display: block;
+    margin-bottom: 4px;
+  }
+  input, select {
+    width: 100%;
+    padding: 6px;
+    border-radius: 6px;
+    border: 1px solid #4b5563;
+    background: #0f172a;
+    color: #e5e7eb;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 15px;
+  }
+  button {
+    padding: 10px 20px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-weight: bold;
+    margin-right: 8px;
+  }
+  .btn-primary {
+    background: #22c55e;
+    color: #020617;
+  }
+  .btn-secondary {
+    background: #1e293b;
+    color: #e5e7eb;
+  }
+  .results {
+    margin-top: 20px;
+    padding: 15px;
+    border-radius: 8px;
+    background: #0f172a;
+    border: 1px solid #1f2937;
+  }
+  .vital-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    border-bottom: 1px dashed #1f2937;
+  }
+  .vital-row:last-child {
+    border-bottom: none;
+  }
+  .disclaimer {
+    font-size: 0.8rem;
+    margin-top: 10px;
+    color: #9ca3af;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <h1>EMS Medication Vital Simulator</h1>
+  <div class="disclaimer">
+    Training only – fictional, simplified vital effects. Not for real clinical decision‑making.
+  </div>
+
+  <h2>Baseline Vitals</h2>
+  <div class="grid">
+    <div><label>Heart Rate (bpm)</label><input id="hr" type="number" value="88"></div>
+    <div><label>Systolic BP (mmHg)</label><input id="sbp" type="number" value="124"></div>
+    <div><label>Diastolic BP (mmHg)</label><input id="dbp" type="number" value="78"></div>
+    <div><label>Respirations (/min)</label><input id="rr" type="number" value="18"></div>
+    <div><label>SpO₂ (%)</label><input id="spo2" type="number" value="96"></div>
+  </div>
+
+  <h2>Medication Selection</h2>
+  <div class="grid">
+    <div>
+      <label>Medication Category</label>
+      <select id="category">
+        <option value="cardiac">Cardiac</option>
+        <option value="pain">Pain / Sedation</option>
+        <option value="resp">Respiratory</option>
+        <option value="allergic">Allergic Reaction</option>
+        <option value="diabetic">Diabetic</option>
+        <option value="obgyn">OB / Hemorrhage</option>
+        <option value="nausea">Nausea / Vomiting</option>
+        <option value="other">Other / Neutral</option>
+      </select>
+    </div>
+    <div>
+      <label>Medication</label>
+      <select id="med"></select>
+    </div>
+    <div>
+      <label>Dose (relative units)</label>
+      <input id="dose" type="number" value="1" step="0.25">
+    </div>
+    <div>
+      <label>Minutes After Administration</label>
+      <input id="time" type="number" value="10">
+    </div>
+  </div>
+
+  <br>
+  <button class="btn-primary" id="simulateBtn">Simulate</button>
+  <button class="btn-secondary" id="resetBtn">Reset</button>
+
+  <div id="results" class="results" style="display:none;">
+    <h3>Simulated Vitals</h3>
+    <div class="vital-row"><span>Heart Rate</span><span id="out_hr"></span></div>
+    <div class="vital-row"><span>Systolic BP</span><span id="out_sbp"></span></div>
+    <div class="vital-row"><span>Diastolic BP</span><span id="out_dbp"></span></div>
+    <div class="vital-row"><span>Respirations</span><span id="out_rr"></span></div>
+    <div class="vital-row"><span>SpO₂</span><span id="out_spo2"></span></div>
+  </div>
+
+</div>
+
+<script>
+// Medication effect model (fixed realistic-ish ranges)
+const meds = {
+  cardiac: {
+    "Epinephrine (IM/IV)": {hr:[20,40], sbp:[10,30], dbp:[5,15], rr:[2,6], spo2:[1,3]},
+    "Atropine": {hr:[10,25], sbp:[5,10]},
+    "Amiodarone": {hr:[-15,-5], sbp:[-10,-5]},
+    "Magnesium": {hr:[-5,0], sbp:[-5,0]},
+    "Sodium Bicarbonate": {}
+  },
+  pain: {
+    "Fentanyl": {hr:[-10,-5], sbp:[-15,-5], rr:[-6,-2]},
+    "Morphine": {hr:[-15,-5], sbp:[-20,-10], rr:[-8,-4]},
+    "Ketamine": {hr:[5,15], sbp:[5,20], rr:[1,3]},
+    "Midazolam": {hr:[-10,-5], sbp:[-10,-5], rr:[-10,-4]}
+  },
+  resp: {
+    "Albuterol": {hr:[5,15], rr:[2,4], spo2:[2,5]},
+    "Ipratropium/Albuterol": {hr:[5,15], rr:[2,4], spo2:[3,6]}
+  },
+  allergic: {
+    "Diphenhydramine": {},
+    "Decadron": {},
+    "Epinephrine IM": {hr:[20,40], sbp:[10,30], dbp:[5,15], rr:[2,6], spo2:[1,3]}
+  },
+  diabetic: {
+    "Dextrose 50%": {hr:[2,6], sbp:[2,6]},
+    "Glucagon": {hr:[2,6], sbp:[2,6]},
+    "Oral Glucose": {hr:[1,3], sbp:[1,3]}
+  },
+  obgyn: {
+    "TXA": {sbp:[2,5]},
+    "Magnesium Sulfate": {}
+  },
+  nausea: {
+    "Ondansetron": {}
+  },
+  other: {
+    "Aspirin": {},
+    "Normal Saline": {sbp:[2,8], hr:[-3,0]}
+  }
+};
+
+// Grab DOM elements once
+const categorySelect = document.getElementById("category");
+const medSelect = document.getElementById("med");
+const hrInput = document.getElementById("hr");
+const sbpInput = document.getElementById("sbp");
+const dbpInput = document.getElementById("dbp");
+const rrInput = document.getElementById("rr");
+const spo2Input = document.getElementById("spo2");
+const resultsDiv = document.getElementById("results");
+const outHr = document.getElementById("out_hr");
+const outSbp = document.getElementById("out_sbp");
+const outDbp = document.getElementById("out_dbp");
+const outRr = document.getElementById("out_rr");
+const outSpo2 = document.getElementById("out_spo2");
+
+// Populate meds when category changes
+function populateMeds() {
+  const cat = categorySelect.value;
+  medSelect.innerHTML = "";
+  Object.keys(meds[cat]).forEach(name => {
+    const opt = document.createElement("option");
+    opt.value = name;
+    opt.textContent = name;
+    medSelect.appendChild(opt);
+  });
+}
+
+categorySelect.addEventListener("change", populateMeds);
+populateMeds(); // initial
+
+function randRange(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function clamp(v, min, max) {
+  return Math.min(max, Math.max(min, v));
+}
+
+function simulate() {
+  let hr = parseFloat(hrInput.value) || 0;
+  let sbp = parseFloat(sbpInput.value) || 0;
+  let dbp = parseFloat(dbpInput.value) || 0;
+  let rr = parseFloat(rrInput.value) || 0;
+  let spo2 = parseFloat(spo2Input.value) || 0;
+
+  const cat = categorySelect.value;
+  const medName = medSelect.value;
+  const med = meds[cat][medName] || {};
+  const dose = parseFloat(document.getElementById("dose").value) || 1;
+  const minutes = parseFloat(document.getElementById("time").value) || 0;
+
+  // simple time factor (0–1.5)
+  const t = clamp(minutes, 0, 60);
+  const timeFactor = t <= 10 ? (t / 10) : (1 + (Math.min(t,30)-10)*0.025);
+  const effectiveDose = dose * timeFactor;
+
+  for (const vital in med) {
+    const [min, max] = med[vital];
+    const change = randRange(min, max) * effectiveDose;
+    if (vital === "hr") hr += change;
+    if (vital === "sbp") sbp += change;
+    if (vital === "dbp") dbp += change;
+    if (vital === "rr") rr += change;
+    if (vital === "spo2") spo2 += change;
+  }
+
+  // clamp to plausible ranges
+  hr = clamp(Math.round(hr), 20, 220);
+  sbp = clamp(Math.round(sbp), 60, 260);
+  dbp = clamp(Math.round(dbp), 30, 160);
+  rr = clamp(Math.round(rr), 4, 60);
+  spo2 = clamp(Math.round(spo2), 50, 100);
+
+  outHr.textContent = hr + " bpm";
+  outSbp.textContent = sbp + " mmHg";
+  outDbp.textContent = dbp + " mmHg";
+  outRr.textContent = rr + " /min";
+  outSpo2.textContent = spo2 + " %";
+
+  resultsDiv.style.display = "block";
+}
+
+function resetVitals() {
+  hrInput.value = 88;
+  sbpInput.value = 124;
+  dbpInput.value = 78;
+  rrInput.value = 18;
+  spo2Input.value = 96;
+  document.getElementById("dose").value = 1;
+  document.getElementById("time").value = 10;
+  resultsDiv.style.display = "none";
+}
+
+// Wire buttons
+document.getElementById("simulateBtn").addEventListener("click", simulate);
+document.getElementById("resetBtn").addEventListener("click", resetVitals);
+</script>
+</body>
+</html>
